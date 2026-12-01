@@ -28,8 +28,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-TEMP_DIR = Path("temp_videos")
+BASE_DIR = Path(__file__).resolve().parent
+TEMP_DIR = BASE_DIR / "temp_videos"
 TEMP_DIR.mkdir(exist_ok=True)
+
+
+def _load_checkpoint_weights(model: torch.nn.Module, model_path: Path) -> None:
+    """Load model weights from a raw state_dict or training checkpoint dict."""
+    if not model_path.exists():
+        raise FileNotFoundError(f"Required model weights not found: {model_path}")
+    checkpoint = torch.load(model_path, map_location=device)
+    state_dict = (
+        checkpoint["model_state_dict"]
+        if isinstance(checkpoint, dict) and "model_state_dict" in checkpoint
+        else checkpoint
+    )
+    model.load_state_dict(state_dict)
+
 
 cancel_video_flag = False
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -40,17 +55,9 @@ detector = MTCNN()
 # =================================================================
 # 1. IMAGE PROCESSING SETUP (From perfectly working Image Code)
 # =================================================================
-IMAGE_MODEL_PATH = 'FaceFusion_XceptionNet_Final.pt'
+IMAGE_MODEL_PATH = BASE_DIR / 'FaceFusion_XceptionNet_Final.pt'
 image_model = timm.create_model('xception', pretrained=False, num_classes=1)
-
-if os.path.exists(IMAGE_MODEL_PATH):
-    checkpoint_img = torch.load(IMAGE_MODEL_PATH, map_location=device)
-    if isinstance(checkpoint_img, dict) and 'model_state_dict' in checkpoint_img:
-        image_model.load_state_dict(checkpoint_img['model_state_dict'])
-    else:
-        image_model.load_state_dict(checkpoint_img)
-else:
-    print(f"⚠️ Warning: Image Model '{IMAGE_MODEL_PATH}' not found.")
+_load_checkpoint_weights(image_model, IMAGE_MODEL_PATH)
 
 image_model.to(device)
 image_model.eval()
@@ -71,17 +78,9 @@ image_transform = transforms.Compose([
 # =================================================================
 # 2. VIDEO PROCESSING SETUP (From perfectly working Video Code)
 # =================================================================
-VIDEO_MODEL_PATH = 'Best_XceptionNet_Model.pt'
+VIDEO_MODEL_PATH = BASE_DIR / 'Best_XceptionNet_Model.pt'
 video_model = timm.create_model('legacy_xception', pretrained=False, num_classes=1)
-
-if os.path.exists(VIDEO_MODEL_PATH):
-    checkpoint_vid = torch.load(VIDEO_MODEL_PATH, map_location=device)
-    if isinstance(checkpoint_vid, dict) and 'model_state_dict' in checkpoint_vid:
-        video_model.load_state_dict(checkpoint_vid['model_state_dict'])
-    else:
-        video_model.load_state_dict(checkpoint_vid)
-else:
-    print(f"⚠️ Warning: Video Model '{VIDEO_MODEL_PATH}' not found.")
+_load_checkpoint_weights(video_model, VIDEO_MODEL_PATH)
 
 video_model.to(device)
 video_model.eval()
@@ -94,12 +93,12 @@ video_transform = transforms.Compose([
     transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
 ])
 
-cascade_path = 'haarcascade_frontalface_default.xml'
-if not os.path.exists(cascade_path):
+cascade_path = BASE_DIR / 'haarcascade_frontalface_default.xml'
+if not cascade_path.exists():
     urllib.request.urlretrieve(
         "https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_frontalface_default.xml",
-        cascade_path)
-face_cascade = cv2.CascadeClassifier(cascade_path)
+        str(cascade_path))
+face_cascade = cv2.CascadeClassifier(str(cascade_path))
 
 def predict_face_video(face_img_bgr):
     """Helper function exclusively for the Video analysis pipeline"""
@@ -225,6 +224,8 @@ async def analyze_video(file: UploadFile = File(...)):
         # FIX: Changed from average array to strict vote counters
         fake_votes = 0
         real_votes = 0
+        fake_confidences = []
+        real_confidences = []
         total_faces_analyzed = 0
         frame_count = 0
         process_every_n_frames = 7
@@ -262,8 +263,10 @@ async def analyze_video(file: UploadFile = File(...)):
                         total_faces_analyzed += 1
                         if label == "Fake":
                             fake_votes += 1
+                            fake_confidences.append(confidence)
                         else:
                             real_votes += 1
+                            real_confidences.append(confidence)
 
                         tracked_faces.append((x1, y1, x2, y2, label, confidence, color))
 
@@ -302,11 +305,16 @@ async def analyze_video(file: UploadFile = File(...)):
         if fake_votes > 0:
             final_label = "DEEPFAKE"
             reason = f"Manipulation detected in {fake_votes} out of {total_faces_analyzed} facial frames."
+            avg_confidence = sum(fake_confidences) / len(fake_confidences)
         else:
             final_label = "REAL"
             reason = f"No manipulation found across {real_votes} facial frames."
+            avg_confidence = sum(real_confidences) / len(real_confidences)
 
-        return {"processed_video_path": f"Verdict: {final_label} | {reason}"}
+        return {
+            "processed_video_path": f"Verdict: {final_label} | {reason}",
+            "confidence": round(avg_confidence, 2)
+        }
 
     except Exception as e:
         if 'cap' in locals() and cap.isOpened(): cap.release()

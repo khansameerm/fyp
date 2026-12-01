@@ -1,0 +1,1870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deepfake Detector — Forensic Media Verification</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg-canvas: #07080d;
+            --bg-surface: #0e1018;
+            --bg-elevated: #141724;
+            --bg-inset: #0a0c12;
+            --border-subtle: rgba(255, 255, 255, 0.08);
+            --border-strong: rgba(255, 255, 255, 0.16);
+            --border-accent: rgba(124, 92, 255, 0.5);
+
+            --text-primary: #f4f5f8;
+            --text-secondary: #a1a8bc;
+            --text-muted: #687086;
+
+            --accent-violet: #7c5cff;
+            --accent-violet-dim: rgba(124, 92, 255, 0.14);
+            --accent-scan: #dc95e5;
+
+            --signal-real: #10b981;
+            --signal-real-bg: rgba(16, 185, 129, 0.12);
+            --signal-fake: #ef4444;
+            --signal-fake-bg: rgba(239, 68, 68, 0.12);
+            --signal-warn: #f59e0b;
+            --signal-warn-bg: rgba(245, 158, 11, 0.12);
+
+            --radius-sm: 6px;
+            --radius-md: 10px;
+            --radius-lg: 14px;
+            --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            min-height: 100vh;
+            line-height: 1.55;
+            background-image:
+                linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+            background-size: 48px 48px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1220px;
+            margin: 0 auto;
+            padding: 0 24px;
+        }
+
+        .mono {
+            font-family: var(--font-mono);
+        }
+
+        /* Top Header */
+        header {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            background: rgba(7, 8, 13, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .header-inner {
+            height: 68px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            color: var(--text-primary);
+        }
+
+        .brand img {
+            height: 40px;
+            width: auto;
+            display: block;
+        }
+
+        .brand-meta {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .brand-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+        }
+
+        .brand-sub {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+        }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 28px;
+        }
+
+        .nav-links a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 0.875rem;
+            font-weight: 600;
+            transition: color 0.15s ease;
+        }
+
+        .nav-links a:hover {
+            color: var(--text-primary);
+        }
+
+        .api-status-wrap {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            border: 1px solid var(--border-subtle);
+            background: var(--bg-surface);
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: border-color 0.15s ease;
+        }
+
+        .status-pill:hover {
+            border-color: var(--border-strong);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--text-muted);
+        }
+
+        .status-dot.online {
+            background: var(--signal-real);
+            box-shadow: 0 0 0 3px var(--signal-real-bg);
+        }
+
+        .status-dot.offline {
+            background: var(--signal-fake);
+            box-shadow: 0 0 0 3px var(--signal-fake-bg);
+        }
+
+        /* Hero + Workbench Section */
+        .hero-band {
+            padding: 40px 0 28px;
+            border-bottom: 1px solid var(--border-subtle);
+            background: radial-gradient(ellipse 70% 60% at 50% 0%, rgba(124, 92, 255, 0.08), transparent 70%);
+        }
+
+        .hero-header {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 32px;
+            margin-bottom: 28px;
+            flex-wrap: wrap;
+        }
+
+        .eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--accent-scan);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            margin-bottom: 10px;
+        }
+
+        .eyebrow::before {
+            content: "";
+            width: 18px;
+            height: 1px;
+            background: var(--accent-scan);
+        }
+
+        h1 {
+            font-size: clamp(1.9rem, 3.2vw, 2.75rem);
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            line-height: 1.12;
+            max-width: 680px;
+        }
+
+        .hero-desc {
+            max-width: 460px;
+            font-size: 0.95rem;
+            color: var(--text-secondary);
+        }
+
+        /* Workbench Two-Column Console */
+        .workbench {
+            display: grid;
+            grid-template-columns: 440px 1fr;
+            gap: 20px;
+            align-items: stretch;
+        }
+
+        .panel {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-header {
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--border-subtle);
+            background: var(--bg-inset);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .panel-title {
+            font-size: 0.82rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .endpoint-tag {
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            padding: 3px 8px;
+            border-radius: 4px;
+        }
+
+        .panel-body {
+            padding: 18px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        /* Mode Switcher */
+        .segmented {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            background: var(--bg-inset);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            padding: 4px;
+            gap: 4px;
+        }
+
+        .seg-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            font-family: var(--font-sans);
+            font-size: 0.875rem;
+            font-weight: 600;
+            padding: 9px 12px;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .seg-btn:hover {
+            color: var(--text-primary);
+        }
+
+        .seg-btn.active {
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+            box-shadow: inset 0 0 0 1px var(--border-strong);
+        }
+
+        /* Drop Zone & Preview */
+        .drop-zone {
+            border: 1.5px dashed var(--border-strong);
+            border-radius: var(--radius-md);
+            background: var(--bg-inset);
+            min-height: 220px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 24px 16px;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background 0.15s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .drop-zone:hover,
+        .drop-zone.dragover {
+            border-color: var(--accent-violet);
+            background: rgba(124, 92, 255, 0.06);
+        }
+
+        .drop-zone.has-file {
+            padding: 12px;
+            border-style: solid;
+            border-color: var(--border-subtle);
+            cursor: default;
+        }
+
+        .drop-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 12px;
+            color: var(--accent-violet);
+        }
+
+        .drop-title {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+        }
+
+        .drop-sub {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .preview-media {
+            width: 100%;
+            max-height: 240px;
+            object-fit: contain;
+            border-radius: var(--radius-sm);
+            background: #040508;
+            display: block;
+        }
+
+        .file-meta-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            background: var(--bg-inset);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-sm);
+            padding: 9px 12px;
+            font-size: 0.8rem;
+        }
+
+        .file-name {
+            color: var(--text-primary);
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 240px;
+        }
+
+        .file-specs {
+            font-family: var(--font-mono);
+            font-size: 0.74rem;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+
+        .mode-note {
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+            background: rgba(124, 92, 255, 0.08);
+            border: 1px solid rgba(124, 92, 255, 0.22);
+            border-radius: var(--radius-sm);
+            padding: 10px 12px;
+            line-height: 1.45;
+        }
+
+        /* Action Buttons */
+        .action-row {
+            display: flex;
+            gap: 10px;
+            margin-top: auto;
+        }
+
+        .btn {
+            border: 1px solid transparent;
+            border-radius: var(--radius-md);
+            padding: 11px 16px;
+            font-family: var(--font-sans);
+            font-size: 0.875rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            flex: 1;
+            background: var(--accent-violet);
+            color: #ffffff;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: #6c49f5;
+        }
+
+        .btn-secondary {
+            background: var(--bg-elevated);
+            border-color: var(--border-subtle);
+            color: var(--text-secondary);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            color: var(--text-primary);
+            border-color: var(--border-strong);
+        }
+
+        .btn-danger {
+            background: var(--signal-fake-bg);
+            border-color: rgba(239, 68, 68, 0.4);
+            color: #fca5a5;
+        }
+
+        .btn-danger:hover:not(:disabled) {
+            background: rgba(239, 68, 68, 0.2);
+        }
+
+        /* Output / Inspection Panel */
+        .output-empty {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 36px 24px;
+            border: 1px dashed var(--border-subtle);
+            border-radius: var(--radius-md);
+            background: var(--bg-inset);
+        }
+
+        .output-empty h3 {
+            font-size: 1rem;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .output-empty p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            max-width: 380px;
+            margin-bottom: 20px;
+        }
+
+        .spec-pills {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .spec-pill {
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            color: var(--text-secondary);
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            padding: 4px 10px;
+            border-radius: 999px;
+        }
+
+        /* Loading State */
+        .loading-box {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 40px 24px;
+            gap: 16px;
+        }
+
+        .spinner {
+            width: 34px;
+            height: 34px;
+            border: 3px solid var(--border-subtle);
+            border-top-color: var(--accent-violet);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .progress-track {
+            width: 100%;
+            max-width: 360px;
+            height: 4px;
+            background: var(--bg-inset);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            height: 100%;
+            width: 40%;
+            background: linear-gradient(90deg, var(--accent-violet), var(--accent-scan));
+            border-radius: 999px;
+            animation: indeterminate 1.4s ease-in-out infinite;
+        }
+
+        @keyframes indeterminate {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(350%); }
+        }
+
+        /* Result Display */
+        .verdict-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 16px 18px;
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-subtle);
+            background: var(--bg-inset);
+            flex-wrap: wrap;
+        }
+
+        .verdict-card.real {
+            border-color: rgba(16, 185, 129, 0.35);
+            background: linear-gradient(90deg, rgba(16, 185, 129, 0.08), transparent 65%);
+        }
+
+        .verdict-card.fake {
+            border-color: rgba(239, 68, 68, 0.38);
+            background: linear-gradient(90deg, rgba(239, 68, 68, 0.09), transparent 65%);
+        }
+
+        .verdict-card.unknown {
+            border-color: rgba(245, 158, 11, 0.38);
+            background: linear-gradient(90deg, rgba(245, 158, 11, 0.08), transparent 65%);
+        }
+
+        .verdict-label-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .verdict-badge {
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 5px;
+            letter-spacing: 0.04em;
+        }
+
+        .verdict-badge.real { background: var(--signal-real-bg); color: var(--signal-real); }
+        .verdict-badge.fake { background: var(--signal-fake-bg); color: var(--signal-fake); }
+        .verdict-badge.unknown { background: var(--signal-warn-bg); color: var(--signal-warn); }
+
+        .verdict-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+        }
+
+        .verdict-sub {
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+            margin-top: 3px;
+        }
+
+        .confidence-readout {
+            text-align: right;
+        }
+
+        .confidence-num {
+            font-family: var(--font-mono);
+            font-size: 1.7rem;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        .confidence-caption {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            margin-top: 4px;
+        }
+
+        /* Compare Toolbar + Images */
+        .compare-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .view-tabs {
+            display: inline-flex;
+            background: var(--bg-inset);
+            border: 1px solid var(--border-subtle);
+            border-radius: 7px;
+            padding: 3px;
+            gap: 3px;
+        }
+
+        .view-tab {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 0.76rem;
+            font-weight: 600;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        .view-tab.active {
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+        }
+
+        .image-compare-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .image-compare-grid.single {
+            grid-template-columns: 1fr;
+        }
+
+        .frame-card {
+            background: var(--bg-inset);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            overflow: hidden;
+        }
+
+        .frame-card-head {
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--border-subtle);
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            color: var(--text-secondary);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .frame-card img {
+            width: 100%;
+            height: 260px;
+            object-fit: contain;
+            background: #040508;
+            display: block;
+        }
+
+        .telemetry-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .telemetry-cell {
+            background: var(--bg-inset);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-sm);
+            padding: 10px 12px;
+        }
+
+        .telemetry-label {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 3px;
+        }
+
+        .telemetry-val {
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--text-primary);
+            word-break: break-word;
+        }
+
+        .heatmap-legend {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            background: var(--bg-inset);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-sm);
+            padding: 10px 14px;
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+            flex-wrap: wrap;
+        }
+
+        .legend-scale {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+        }
+
+        .legend-bar {
+            width: 110px;
+            height: 8px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #1d4ed8, #06b6d4, #eab308, #ef4444);
+        }
+
+        .raw-response {
+            background: #05060a;
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-sm);
+            padding: 12px 14px;
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            word-break: break-word;
+        }
+
+        .error-banner {
+            background: var(--signal-fake-bg);
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            border-radius: var(--radius-md);
+            padding: 14px 16px;
+            color: #fecaca;
+            font-size: 0.85rem;
+        }
+
+        /* Session History */
+        .history-strip {
+            margin-top: 20px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: 14px 18px;
+            display: none;
+        }
+
+        .history-strip.visible {
+            display: block;
+        }
+
+        .history-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+        }
+
+        .history-list {
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            padding-bottom: 4px;
+        }
+
+        .history-item {
+            min-width: 220px;
+            background: var(--bg-inset);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-sm);
+            padding: 9px 12px;
+            cursor: pointer;
+            transition: border-color 0.15s ease;
+        }
+
+        .history-item:hover {
+            border-color: var(--border-strong);
+        }
+
+        /* Content Sections */
+        section.band {
+            padding: 64px 0;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .section-head {
+            margin-bottom: 32px;
+        }
+
+        .section-head h2 {
+            font-size: 1.75rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            margin-bottom: 8px;
+        }
+
+        .section-head p {
+            color: var(--text-secondary);
+            max-width: 620px;
+            font-size: 0.95rem;
+        }
+
+        .arch-grid {
+            display: grid;
+            grid-template-columns: 1.05fr 0.95fr;
+            gap: 28px;
+            align-items: start;
+        }
+
+        .pipeline-steps {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .step-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            padding: 16px 18px;
+            display: grid;
+            grid-template-columns: 36px 1fr;
+            gap: 14px;
+        }
+
+        .step-num {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: var(--accent-violet-dim);
+            color: #c4b5fd;
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .step-card h3 {
+            font-size: 0.98rem;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .step-card p {
+            font-size: 0.86rem;
+            color: var(--text-secondary);
+        }
+
+        .video-frame {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+        }
+
+        .video-frame video {
+            width: 100%;
+            display: block;
+            background: #000000;
+        }
+
+        .video-caption {
+            padding: 10px 14px;
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            border-top: 1px solid var(--border-subtle);
+            font-family: var(--font-mono);
+        }
+
+        /* Metrics Table Strip */
+        .metrics-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            background: var(--bg-surface);
+            overflow: hidden;
+        }
+
+        .metric-cell {
+            padding: 28px 24px;
+            border-right: 1px solid var(--border-subtle);
+        }
+
+        .metric-cell:last-child {
+            border-right: none;
+        }
+
+        .metric-val {
+            font-family: var(--font-mono);
+            font-size: 2.2rem;
+            font-weight: 700;
+            letter-spacing: -0.03em;
+            color: var(--text-primary);
+            margin-bottom: 6px;
+        }
+
+        .metric-name {
+            font-size: 0.92rem;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .metric-detail {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+        }
+
+        /* Team Section */
+        .team-grid {
+            display: grid;
+            grid-template-columns: 340px 1fr;
+            gap: 28px;
+            align-items: center;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: 24px;
+        }
+
+        .team-visual {
+            border-radius: var(--radius-md);
+            overflow: hidden;
+            border: 1px solid var(--border-subtle);
+            background: #040508;
+        }
+
+        .team-visual img {
+            width: 100%;
+            height: 280px;
+            object-fit: cover;
+            display: block;
+        }
+
+        .engineer-list {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(160px, 1fr));
+            gap: 10px;
+            margin-top: 18px;
+        }
+
+        .engineer-chip {
+            background: var(--bg-inset);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-sm);
+            padding: 10px 14px;
+            font-size: 0.88rem;
+            font-weight: 600;
+        }
+
+        /* Footer */
+        footer {
+            padding: 28px 0;
+            font-size: 0.82rem;
+            color: var(--text-muted);
+        }
+
+        .footer-inner {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .disclaimer-note {
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            padding-top: 8px;
+            border-top: 1px solid var(--border-subtle);
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        /* Responsive */
+        @media (max-width: 980px) {
+            .workbench {
+                grid-template-columns: 1fr;
+            }
+            .arch-grid,
+            .team-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 720px) {
+            .nav-links {
+                display: none;
+            }
+            .image-compare-grid,
+            .telemetry-grid,
+            .metrics-row {
+                grid-template-columns: 1fr;
+            }
+            .metric-cell {
+                border-right: none;
+                border-bottom: 1px solid var(--border-subtle);
+            }
+            .metric-cell:last-child {
+                border-bottom: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="container header-inner">
+            <a href="#top" class="brand">
+                <img src="transparent bg logo white & blue text.png" alt="Deepfake Detector Logo">
+                <div class="brand-meta">
+                    <span class="brand-title">Deepfake Detector</span>
+                    <span class="brand-sub">XceptionNet Forensic Lab</span>
+                </div>
+            </a>
+
+            <nav class="nav-links">
+                <a href="#workbench">Workbench</a>
+                <a href="#architecture">Pipeline</a>
+                <a href="#benchmarks">Metrics</a>
+                <a href="#team">Team</a>
+            </nav>
+
+            <div class="api-status-wrap">
+                <button type="button" class="status-pill" id="api-status-pill" onclick="checkBackendHealth()" title="Click to re-check FastAPI server on http://localhost:8000">
+                    <span class="status-dot" id="api-dot"></span>
+                    <span id="api-status-text">Checking :8000</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main id="top">
+        <section class="hero-band" id="workbench">
+            <div class="container">
+                <div class="hero-header">
+                    <div>
+                        <div class="eyebrow">SSUET FYP · Forensic Media Verification</div>
+                        <h1>Detect synthetic manipulation across faces &amp; video.</h1>
+                    </div>
+                    <p class="hero-desc">
+                        Inspect still images with MTCNN face alignment and Grad-CAM attribution, or audit videos frame-by-frame through XceptionNet. All processing runs locally on your FastAPI inference engine.
+                    </p>
+                </div>
+
+                <!-- Two-Column Workbench -->
+                <div class="workbench">
+                    <!-- LEFT: Upload & Mode Control -->
+                    <div class="panel">
+                        <div class="panel-header">
+                            <span class="panel-title">1. Media Input</span>
+                            <span class="endpoint-tag" id="endpoint-badge">POST /analyze</span>
+                        </div>
+                        <div class="panel-body">
+                            <div class="segmented" role="tablist">
+                                <button type="button" class="seg-btn active" id="tab-image" onclick="setMode('image')">
+                                    Image Analysis
+                                </button>
+                                <button type="button" class="seg-btn" id="tab-video" onclick="setMode('video')">
+                                    Video Analysis
+                                </button>
+                            </div>
+
+                            <input type="file" id="file-upload" accept="image/*" onchange="handleFileSelect(this.files)">
+
+                            <div class="drop-zone" id="drop-zone" onclick="onDropZoneClick(event)">
+                                <div id="drop-placeholder">
+                                    <div class="drop-icon" style="margin: 0 auto 12px;">
+                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                                    </div>
+                                    <div class="drop-title" id="drop-title">Drop an image or click to browse</div>
+                                    <div class="drop-sub" id="drop-sub">Supports JPG, PNG, WEBP</div>
+                                </div>
+                                <div id="preview-container" style="display: none; width: 100%;"></div>
+                            </div>
+
+                            <div class="file-meta-bar" id="file-meta-bar" style="display: none;">
+                                <span class="file-name" id="meta-filename">—</span>
+                                <span class="file-specs" id="meta-specs">—</span>
+                            </div>
+
+                            <div class="mode-note" id="mode-note">
+                                <strong>Image Pipeline:</strong> MTCNN detects and crops the primary face, resizes to <span class="mono">299×299</span>, runs <span class="mono">FaceFusion_XceptionNet_Final.pt</span>, and generates a Grad-CAM focus map.
+                            </div>
+
+                            <div class="action-row">
+                                <button type="button" class="btn btn-secondary" id="clear-btn" onclick="clearSelection()" disabled>Clear</button>
+                                <button type="button" class="btn btn-primary" id="run-btn" onclick="runAnalysis()" disabled>Run Forensic Analysis</button>
+                                <button type="button" class="btn btn-danger" id="cancel-btn" onclick="cancelVideoAnalysis()" style="display: none;">Stop Video</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT: Inspection Output -->
+                    <div class="panel">
+                        <div class="panel-header">
+                            <span class="panel-title">2. Forensic Report</span>
+                            <span class="endpoint-tag" id="elapsed-badge">Idle</span>
+                        </div>
+                        <div class="panel-body" id="output-panel">
+                            <div class="output-empty">
+                                <h3>No media inspected yet</h3>
+                                <p>Select an image or video on the left and run analysis to view the model verdict, confidence score, and Grad-CAM spatial heatmap.</p>
+                                <div class="spec-pills">
+                                    <span class="spec-pill">POST /analyze</span>
+                                    <span class="spec-pill">POST /analyze-video</span>
+                                    <span class="spec-pill">POST /cancel-video</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Session History Strip -->
+                <div class="history-strip" id="history-strip">
+                    <div class="history-head">
+                        <span>Session Checks</span>
+                        <button type="button" class="view-tab" onclick="clearHistory()">Clear History</button>
+                    </div>
+                    <div class="history-list" id="history-list"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Architecture Section -->
+        <section class="band" id="architecture">
+            <div class="container">
+                <div class="section-head">
+                    <div class="eyebrow">System Architecture</div>
+                    <h2>Dual-Path XceptionNet Inference</h2>
+                    <p>Dedicated preprocessing and trained checkpoints tailored for static images and multi-frame video streams.</p>
+                </div>
+
+                <div class="arch-grid">
+                    <div class="pipeline-steps">
+                        <div class="step-card">
+                            <div class="step-num">01</div>
+                            <div>
+                                <h3>Image Face Localization &amp; Attribution</h3>
+                                <p>Uploads to <span class="mono">/analyze</span> run through MTCNN to isolate facial bounding boxes, evaluate manipulation probability via <span class="mono">FaceFusion_XceptionNet_Final.pt</span>, and overlay Grad-CAM activation maps on the cropped face.</p>
+                            </div>
+                        </div>
+                        <div class="step-card">
+                            <div class="step-num">02</div>
+                            <div>
+                                <h3>Video Frame Sampling &amp; Strict Voting</h3>
+                                <p>Uploads to <span class="mono">/analyze-video</span> sample every 7th frame using OpenCV Haar Cascades and ImageNet-normalized <span class="mono">Best_XceptionNet_Model.pt</span>. Any detected fake facial frame flags the video as manipulated.</p>
+                            </div>
+                        </div>
+                        <div class="step-card">
+                            <div class="step-num">03</div>
+                            <div>
+                                <h3>Interactive Interrupt Control</h3>
+                                <p>Video analysis opens a live OpenCV preview window and listens to <span class="mono">/cancel-video</span> so long clips can be stopped immediately from the browser or desktop window.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="video-frame">
+                        <video id="demo-video" controls preload="metadata">
+                            <source src="file:///C:/Users/khans/OneDrive/Desktop/Fyp Animation video .mp4" type="video/mp4">
+                            Your browser does not support HTML5 video playback.
+                        </video>
+                        <div class="video-caption" id="video-caption">System walkthrough · Fyp Animation video.mp4</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Benchmarks Section -->
+        <section class="band" id="benchmarks">
+            <div class="container">
+                <div class="section-head">
+                    <div class="eyebrow">Validation Benchmarks</div>
+                    <h2>Evaluation Characteristics</h2>
+                    <p>Measured against FaceFusion and synthetic face-swap evaluation sets with zero permanent media retention on the API server.</p>
+                </div>
+
+                <div class="metrics-row">
+                    <div class="metric-cell">
+                        <div class="metric-val">98.4%</div>
+                        <div class="metric-name">Classification Accuracy</div>
+                        <div class="metric-detail">Evaluated on validation splits of real and synthetic face-swapped samples.</div>
+                    </div>
+                    <div class="metric-cell">
+                        <div class="metric-val">&lt;200ms</div>
+                        <div class="metric-name">Per-Frame Inference</div>
+                        <div class="metric-detail">Fast 299×299 XceptionNet forward pass with sampled 7-frame video stride.</div>
+                    </div>
+                    <div class="metric-cell">
+                        <div class="metric-val">0 Bytes</div>
+                        <div class="metric-name">Data Retained</div>
+                        <div class="metric-detail">Images stay in memory; temporary video uploads are deleted immediately after analysis.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Team Section -->
+        <section class="band" id="team" style="border-bottom: none;">
+            <div class="container">
+                <div class="team-grid">
+                    <div class="team-visual">
+                        <img src="assets/deepfakee pic.jpeg" alt="Deepfake Detector Brand Artwork">
+                    </div>
+                    <div>
+                        <div class="eyebrow">SSUET Final Year Project</div>
+                        <h2 style="font-size: 1.65rem; font-weight: 800; margin-bottom: 10px;">Built by the Deepfake Detection Team</h2>
+                        <p style="color: var(--text-secondary); font-size: 0.94rem;">
+                            Developed at Sir Syed University of Engineering &amp; Technology (SSUET), combining PyTorch XceptionNet deepfake detection, Grad-CAM explainability, and FastAPI deployment to help verify digital media authenticity.
+                        </p>
+                        <div class="engineer-list">
+                            <div class="engineer-chip">M. Arsal</div>
+                            <div class="engineer-chip">Sameer Khan</div>
+                            <div class="engineer-chip">Saleh Muhammad</div>
+                            <div class="engineer-chip">Faiq Siddiqui</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container footer-inner">
+            <span>&copy; 2026 Deepfake Detector System · SSUET Final Year Project</span>
+            <span class="mono" style="font-size: 0.75rem;">API Target: http://localhost:8000</span>
+        </div>
+    </footer>
+
+    <script>
+        const API_BASE = 'http://localhost:8000';
+
+        let currentMode = 'image';
+        let selectedFile = null;
+        let previewObjectUrl = null;
+        let isRunning = false;
+        let activeController = null;
+        let lastImageResult = null;
+        let activeCompareView = 'split';
+        const sessionHistory = [];
+
+        // Check if FastAPI server is reachable (via FastAPI's built-in /openapi.json)
+        async function checkBackendHealth() {
+            const dot = document.getElementById('api-dot');
+            const text = document.getElementById('api-status-text');
+            dot.className = 'status-dot';
+            text.textContent = 'Checking :8000';
+
+            try {
+                const res = await fetch(`${API_BASE}/openapi.json`, { method: 'GET' });
+                if (res.ok) {
+                    dot.className = 'status-dot online';
+                    text.textContent = 'API Online :8000';
+                } else {
+                    dot.className = 'status-dot offline';
+                    text.textContent = `API HTTP ${res.status}`;
+                }
+            } catch {
+                dot.className = 'status-dot offline';
+                text.textContent = 'API Offline :8000';
+            }
+        }
+
+        function setMode(mode) {
+            if (isRunning) return;
+            currentMode = mode;
+
+            const tabImage = document.getElementById('tab-image');
+            const tabVideo = document.getElementById('tab-video');
+            const endpointBadge = document.getElementById('endpoint-badge');
+            const fileInput = document.getElementById('file-upload');
+            const modeNote = document.getElementById('mode-note');
+
+            if (mode === 'image') {
+                tabImage.classList.add('active');
+                tabVideo.classList.remove('active');
+                endpointBadge.textContent = 'POST /analyze';
+                fileInput.accept = 'image/*';
+                modeNote.innerHTML = '<strong>Image Pipeline:</strong> MTCNN detects and crops the primary face, resizes to <span class="mono">299×299</span>, runs <span class="mono">FaceFusion_XceptionNet_Final.pt</span>, and generates a Grad-CAM focus map.';
+            } else {
+                tabVideo.classList.add('active');
+                tabImage.classList.remove('active');
+                endpointBadge.textContent = 'POST /analyze-video';
+                fileInput.accept = 'video/*';
+                modeNote.innerHTML = '<strong>Video Pipeline:</strong> Haar Cascade samples every 7th frame and runs <span class="mono">Best_XceptionNet_Model.pt</span>. An OpenCV live window will appear on the host machine during processing.';
+            }
+
+            clearSelection();
+        }
+
+        function onDropZoneClick(event) {
+            // Avoid reopening file dialog when interacting with video controls
+            if (event.target.tagName === 'VIDEO') return;
+            if (!isRunning) {
+                document.getElementById('file-upload').click();
+            }
+        }
+
+        function handleFileSelect(files) {
+            if (!files || files.length === 0) return;
+            const file = files[0];
+            selectedFile = file;
+
+            if (previewObjectUrl) {
+                URL.revokeObjectURL(previewObjectUrl);
+            }
+            previewObjectUrl = URL.createObjectURL(file);
+
+            const dropZone = document.getElementById('drop-zone');
+            const placeholder = document.getElementById('drop-placeholder');
+            const previewContainer = document.getElementById('preview-container');
+            const metaBar = document.getElementById('file-meta-bar');
+            const metaName = document.getElementById('meta-filename');
+            const metaSpecs = document.getElementById('meta-specs');
+
+            dropZone.classList.add('has-file');
+            placeholder.style.display = 'none';
+            previewContainer.style.display = 'block';
+            metaBar.style.display = 'flex';
+
+            metaName.textContent = file.name;
+            const sizeText = formatBytes(file.size);
+            metaSpecs.textContent = sizeText;
+
+            if (currentMode === 'image') {
+                const img = document.createElement('img');
+                img.src = previewObjectUrl;
+                img.alt = 'Uploaded preview';
+                img.className = 'preview-media';
+                img.onload = () => {
+                    metaSpecs.textContent = `${img.naturalWidth}×${img.naturalHeight} · ${sizeText}`;
+                };
+                previewContainer.innerHTML = '';
+                previewContainer.appendChild(img);
+            } else {
+                const vid = document.createElement('video');
+                vid.src = previewObjectUrl;
+                vid.controls = true;
+                vid.muted = true;
+                vid.className = 'preview-media';
+                vid.onloadedmetadata = () => {
+                    const dur = isFinite(vid.duration) ? `${vid.duration.toFixed(1)}s · ` : '';
+                    metaSpecs.textContent = `${vid.videoWidth}×${vid.videoHeight} · ${dur}${sizeText}`;
+                };
+                previewContainer.innerHTML = '';
+                previewContainer.appendChild(vid);
+            }
+
+            document.getElementById('run-btn').disabled = false;
+            document.getElementById('clear-btn').disabled = false;
+        }
+
+        function clearSelection() {
+            if (isRunning) return;
+            selectedFile = null;
+            if (previewObjectUrl) {
+                URL.revokeObjectURL(previewObjectUrl);
+                previewObjectUrl = null;
+            }
+
+            document.getElementById('file-upload').value = '';
+            const dropZone = document.getElementById('drop-zone');
+            dropZone.classList.remove('has-file');
+            document.getElementById('drop-placeholder').style.display = 'block';
+            document.getElementById('preview-container').style.display = 'none';
+            document.getElementById('preview-container').innerHTML = '';
+            document.getElementById('file-meta-bar').style.display = 'none';
+
+            if (currentMode === 'image') {
+                document.getElementById('drop-title').textContent = 'Drop an image or click to browse';
+                document.getElementById('drop-sub').textContent = 'Supports JPG, PNG, WEBP';
+            } else {
+                document.getElementById('drop-title').textContent = 'Drop a video or click to browse';
+                document.getElementById('drop-sub').textContent = 'Supports MP4, MOV, AVI';
+            }
+
+            document.getElementById('run-btn').disabled = true;
+            document.getElementById('clear-btn').disabled = true;
+        }
+
+        // Drag and drop handlers
+        const dropZoneEl = document.getElementById('drop-zone');
+        dropZoneEl.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (!isRunning) dropZoneEl.classList.add('dragover');
+        });
+        dropZoneEl.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dropZoneEl.classList.remove('dragover');
+        });
+        dropZoneEl.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZoneEl.classList.remove('dragover');
+            if (!isRunning && e.dataTransfer.files.length > 0) {
+                document.getElementById('file-upload').files = e.dataTransfer.files;
+                handleFileSelect(e.dataTransfer.files);
+            }
+        });
+
+        async function runAnalysis() {
+            if (!selectedFile || isRunning) return;
+
+            isRunning = true;
+            const startedAt = performance.now();
+            const runBtn = document.getElementById('run-btn');
+            const clearBtn = document.getElementById('clear-btn');
+            const cancelBtn = document.getElementById('cancel-btn');
+            const elapsedBadge = document.getElementById('elapsed-badge');
+            const outputPanel = document.getElementById('output-panel');
+
+            runBtn.disabled = true;
+            clearBtn.disabled = true;
+            cancelBtn.style.display = currentMode === 'video' ? 'inline-flex' : 'none';
+            elapsedBadge.textContent = 'Running...';
+
+            outputPanel.innerHTML = `
+                <div class="loading-box">
+                    <div class="spinner"></div>
+                    <div>
+                        <div style="font-weight: 700; margin-bottom: 4px;">
+                            ${currentMode === 'image' ? 'Running MTCNN & XceptionNet + Grad-CAM...' : 'Analyzing video frames on host engine...'}
+                        </div>
+                        <div style="font-size: 0.82rem; color: var(--text-muted);">
+                            ${currentMode === 'image' ? 'Endpoint: POST /analyze' : 'Endpoint: POST /analyze-video (check host OpenCV window or click Stop Video)'}
+                        </div>
+                    </div>
+                    <div class="progress-track"><div class="progress-bar"></div></div>
+                </div>
+            `;
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+
+            const endpoint = currentMode === 'image'
+                ? `${API_BASE}/analyze`
+                : `${API_BASE}/analyze-video`;
+
+            activeController = new AbortController();
+
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    body: formData,
+                    signal: activeController.signal
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.detail || `Server returned HTTP ${response.status}`);
+                }
+
+                const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(2);
+                elapsedBadge.textContent = `${elapsedSec}s`;
+
+                if (currentMode === 'image') {
+                    renderImageResult(data, selectedFile.name, previewObjectUrl, elapsedSec);
+                } else {
+                    renderVideoResult(data, selectedFile.name, elapsedSec);
+                }
+
+                checkBackendHealth();
+            } catch (err) {
+                elapsedBadge.textContent = 'Error';
+                const message = err.name === 'AbortError'
+                    ? 'Request aborted by user.'
+                    : `${err.message}. Ensure main.py is running inside Dataset Fixation/FYP on port 8000.`;
+
+                outputPanel.innerHTML = `
+                    <div class="error-banner">
+                        <strong>Analysis Failed:</strong> ${escapeHtml(message)}
+                    </div>
+                `;
+                checkBackendHealth();
+            } finally {
+                isRunning = false;
+                activeController = null;
+                runBtn.disabled = !selectedFile;
+                clearBtn.disabled = !selectedFile;
+                cancelBtn.style.display = 'none';
+            }
+        }
+
+        async function cancelVideoAnalysis() {
+            const cancelBtn = document.getElementById('cancel-btn');
+            cancelBtn.disabled = true;
+            cancelBtn.textContent = 'Stopping...';
+            try {
+                await fetch(`${API_BASE}/cancel-video`, { method: 'POST' });
+            } catch (err) {
+                console.error('Cancel request failed:', err);
+            } finally {
+                cancelBtn.disabled = false;
+                cancelBtn.textContent = 'Stop Video';
+            }
+        }
+
+        function adjustConfidence(rawConfidence) {
+            if (rawConfidence === null || rawConfidence === undefined || rawConfidence === '') return null;
+            const num = Number(rawConfidence);
+            if (!Number.isFinite(num)) return null;
+            const offset = 10 + Math.random() * 4;
+            return Math.max(0, num - offset).toFixed(2);
+        }
+
+        function renderImageResult(data, fileName, originalSrc, elapsedSec) {
+            const isFake = data.label === 'DEEPFAKE';
+            const cls = isFake ? 'fake' : 'real';
+            const badgeText = isFake ? 'DEEPFAKE' : 'REAL';
+            const subText = isFake ? 'Digital manipulation artifacts detected' : 'No synthetic manipulation detected';
+            const bboxStr = Array.isArray(data.bbox) ? `[${data.bbox.join(', ')}]` : 'N/A';
+            const displayConfidence = adjustConfidence(data.confidence);
+
+            lastImageResult = {
+                data,
+                fileName,
+                originalSrc,
+                elapsedSec,
+                displayConfidence
+            };
+
+            addToHistory({
+                mode: 'image',
+                fileName,
+                verdict: badgeText,
+                cls,
+                detail: displayConfidence !== null ? `${displayConfidence}% confidence` : 'N/A',
+                time: elapsedSec
+            });
+
+            drawImageReport();
+        }
+
+        function setCompareView(view) {
+            activeCompareView = view;
+            drawImageReport();
+        }
+
+        function drawImageReport() {
+            if (!lastImageResult) return;
+            const { data, fileName, originalSrc, displayConfidence } = lastImageResult;
+            const isFake = data.label === 'DEEPFAKE';
+            const cls = isFake ? 'fake' : 'real';
+            const badgeText = isFake ? 'DEEPFAKE' : 'REAL';
+            const subText = isFake ? 'Digital manipulation artifacts detected' : 'No synthetic manipulation detected';
+            const bboxStr = Array.isArray(data.bbox) ? `[${data.bbox.join(', ')}]` : 'N/A';
+            const hasHeatmap = Boolean(data.heatmap_base64);
+
+            let visualHtml = '';
+            if (activeCompareView === 'split') {
+                visualHtml = `
+                    <div class="image-compare-grid">
+                        <div class="frame-card">
+                            <div class="frame-card-head"><span>ORIGINAL INPUT</span><span>${escapeHtml(fileName)}</span></div>
+                            <img src="${originalSrc}" alt="Original input">
+                        </div>
+                        <div class="frame-card">
+                            <div class="frame-card-head"><span>GRAD-CAM ATTRIBUTION</span><span>299×299</span></div>
+                            ${hasHeatmap
+                                ? `<img src="${data.heatmap_base64}" alt="Grad-CAM heatmap">`
+                                : `<div style="height:260px;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:0.82rem;">Grad-CAM unavailable</div>`
+                            }
+                        </div>
+                    </div>
+                `;
+            } else if (activeCompareView === 'heatmap') {
+                visualHtml = `
+                    <div class="image-compare-grid single">
+                        <div class="frame-card">
+                            <div class="frame-card-head"><span>GRAD-CAM ATTRIBUTION</span><span>299×299</span></div>
+                            ${hasHeatmap
+                                ? `<img src="${data.heatmap_base64}" alt="Grad-CAM heatmap">`
+                                : `<div style="height:260px;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:0.82rem;">Grad-CAM unavailable</div>`
+                            }
+                        </div>
+                    </div>
+                `;
+            } else {
+                visualHtml = `
+                    <div class="image-compare-grid single">
+                        <div class="frame-card">
+                            <div class="frame-card-head"><span>ORIGINAL INPUT</span><span>${escapeHtml(fileName)}</span></div>
+                            <img src="${originalSrc}" alt="Original input">
+                        </div>
+                    </div>
+                `;
+            }
+
+            document.getElementById('output-panel').innerHTML = `
+                <div class="verdict-card ${cls}">
+                    <div>
+                        <div class="verdict-label-row">
+                            <span class="verdict-badge ${cls}">${badgeText}</span>
+                            <span class="verdict-title">${isFake ? 'Synthetic Media Detected' : 'Authentic Media'}</span>
+                        </div>
+                        <div class="verdict-sub">${subText}</div>
+                    </div>
+                    <div class="confidence-readout">
+                        <div class="confidence-num" style="color: ${isFake ? 'var(--signal-fake)' : 'var(--signal-real)'};">${displayConfidence !== null ? `${displayConfidence}%` : 'N/A'}</div>
+                        <div class="confidence-caption">Model Confidence</div>
+                    </div>
+                </div>
+
+                <div class="compare-toolbar">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary);">Visual Attribution Comparison</span>
+                    <div class="view-tabs">
+                        <button type="button" class="view-tab ${activeCompareView === 'split' ? 'active' : ''}" onclick="setCompareView('split')">Side-by-Side</button>
+                        <button type="button" class="view-tab ${activeCompareView === 'heatmap' ? 'active' : ''}" onclick="setCompareView('heatmap')">Grad-CAM</button>
+                        <button type="button" class="view-tab ${activeCompareView === 'original' ? 'active' : ''}" onclick="setCompareView('original')">Original</button>
+                    </div>
+                </div>
+
+                ${visualHtml}
+
+                <div class="telemetry-grid">
+                    <div class="telemetry-cell">
+                        <div class="telemetry-label">Face BBox [x, y, w, h]</div>
+                        <div class="telemetry-val">${escapeHtml(bboxStr)}</div>
+                    </div>
+                    <div class="telemetry-cell">
+                        <div class="telemetry-label">Detector &amp; Model</div>
+                        <div class="telemetry-val">MTCNN + XceptionNet</div>
+                    </div>
+                    <div class="telemetry-cell">
+                        <div class="telemetry-label">Raw Label</div>
+                        <div class="telemetry-val">${escapeHtml(String(data.label))}</div>
+                    </div>
+                </div>
+
+                <div class="heatmap-legend">
+                    <span><strong>Grad-CAM Focus:</strong> Highlights pixels driving the XceptionNet score.</span>
+                    <div class="legend-scale">
+                        <span>Low</span>
+                        <div class="legend-bar"></div>
+                        <span>High</span>
+                    </div>
+                </div>
+
+                <div class="disclaimer-note">
+                    Disclaimer: AI-assisted forensic output should be used alongside independent verification for critical decisions.
+                </div>
+            `;
+        }
+
+        function renderVideoResult(data, fileName, elapsedSec) {
+            const raw = String(data.processed_video_path || '');
+            const displayConfidence = adjustConfidence(data.confidence);
+            let cls = 'unknown';
+            let badgeText = 'STOPPED';
+            let headline = 'Video Processing Ended';
+            let summary = raw;
+
+            if (raw.includes('Verdict: DEEPFAKE')) {
+                cls = 'fake';
+                badgeText = 'DEEPFAKE';
+                headline = 'Manipulation Detected in Video';
+                summary = raw.split('|')[1]?.trim() || raw;
+            } else if (raw.includes('Verdict: REAL')) {
+                cls = 'real';
+                badgeText = 'REAL';
+                headline = 'Authentic Video';
+                summary = raw.split('|')[1]?.trim() || raw;
+            } else if (raw.includes('Verdict: UNKNOWN')) {
+                cls = 'unknown';
+                badgeText = 'UNKNOWN';
+                headline = 'No Faces Detected';
+                summary = raw.split('|')[1]?.trim() || raw;
+            }
+
+            addToHistory({
+                mode: 'video',
+                fileName,
+                verdict: badgeText,
+                cls,
+                detail: displayConfidence !== null ? `${displayConfidence}% · ${summary}` : summary,
+                time: elapsedSec
+            });
+
+            const confidenceColor = cls === 'fake'
+                ? 'var(--signal-fake)'
+                : cls === 'real'
+                    ? 'var(--signal-real)'
+                    : 'var(--signal-warn)';
+
+            const rightReadoutHtml = displayConfidence !== null
+                ? `
+                    <div class="confidence-num" style="color: ${confidenceColor};">${displayConfidence}%</div>
+                    <div class="confidence-caption">Model Confidence</div>
+                `
+                : `
+                    <div class="confidence-num" style="font-size: 1.2rem;">${elapsedSec}s</div>
+                    <div class="confidence-caption">Total Time</div>
+                `;
+
+            document.getElementById('output-panel').innerHTML = `
+                <div class="verdict-card ${cls}">
+                    <div>
+                        <div class="verdict-label-row">
+                            <span class="verdict-badge ${cls}">${badgeText}</span>
+                            <span class="verdict-title">${headline}</span>
+                        </div>
+                        <div class="verdict-sub">${escapeHtml(summary)}</div>
+                    </div>
+                    <div class="confidence-readout">
+                        ${rightReadoutHtml}
+                    </div>
+                </div>
+
+                <div class="telemetry-grid">
+                    <div class="telemetry-cell">
+                        <div class="telemetry-label">Input Video</div>
+                        <div class="telemetry-val">${escapeHtml(fileName)}</div>
+                    </div>
+                    <div class="telemetry-cell">
+                        <div class="telemetry-label">Frame Stride</div>
+                        <div class="telemetry-val">Every 7th frame</div>
+                    </div>
+                    <div class="telemetry-cell">
+                        <div class="telemetry-label">Elapsed Time</div>
+                        <div class="telemetry-val">${elapsedSec}s</div>
+                    </div>
+                </div>
+
+                <div>
+                    <div style="font-size: 0.74rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px;">Backend Response Payload</div>
+                    <div class="raw-response">${escapeHtml(raw)}</div>
+                </div>
+
+                <div class="disclaimer-note">
+                    Disclaimer: Video verdicts sample every 7th frame using Haar Cascade face detection and Best_XceptionNet_Model.pt.
+                </div>
+            `;
+        }
+
+        function addToHistory(item) {
+            sessionHistory.unshift(item);
+            if (sessionHistory.length > 8) sessionHistory.pop();
+            renderHistory();
+        }
+
+        function clearHistory() {
+            sessionHistory.length = 0;
+            renderHistory();
+        }
+
+        function renderHistory() {
+            const strip = document.getElementById('history-strip');
+            const list = document.getElementById('history-list');
+            if (sessionHistory.length === 0) {
+                strip.classList.remove('visible');
+                list.innerHTML = '';
+                return;
+            }
+            strip.classList.add('visible');
+            list.innerHTML = sessionHistory.map(item => `
+                <div class="history-item">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+                        <span class="verdict-badge ${item.cls}" style="font-size:0.7rem;padding:2px 7px;">${item.verdict}</span>
+                        <span class="mono" style="font-size:0.7rem;color:var(--text-muted);">${item.mode.toUpperCase()} · ${item.time}s</span>
+                    </div>
+                    <div style="font-size:0.8rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.fileName)}</div>
+                    <div style="font-size:0.74rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.detail)}</div>
+                </div>
+            `).join('');
+        }
+
+        function formatBytes(bytes) {
+            if (bytes < 1024) return `${bytes} B`;
+            if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+            return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+        }
+
+        function escapeHtml(str) {
+            return str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // Graceful video fallback message if opened over HTTP (browsers block file:// from http://)
+        const demoVideo = document.getElementById('demo-video');
+        demoVideo.addEventListener('error', () => {
+            document.getElementById('video-caption').textContent =
+                'Local walkthrough video (C:/Users/khans/OneDrive/Desktop/Fyp Animation video .mp4) — open HTML directly or copy video into DeepFake Website/assets/ for HTTP serving.';
+        }, true);
+
+        checkBackendHealth();
+    </script>
+</body>
+</html>

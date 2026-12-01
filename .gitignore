@@ -23,6 +23,10 @@ Generated_Fakes/
 Final_Dataset/
 Final_Video_Dataset/
 xception_dataset/
+Dataset Fixation/FYP/Images/
+Dataset Fixation/FYP/Training Images/
+Dataset Fixation/FYP/Training Videos/
+Dataset Fixation/FYP/Videos/
 temp_videos/
 **/temp_videos/
 *.mp4
