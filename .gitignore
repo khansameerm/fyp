@@ -1,0 +1,38 @@
+# Virtual environments
+.venv/
+.venv*/
+**/.venv/
+**/.venv*/
+
+# IDE files
+.idea/
+**/.idea/
+.vscode/
+
+# Python cache
+__pycache__/
+**/__pycache__/
+*.py[cod]
+
+# Datasets and media
+Downloaded_Videos/
+Trimmed_Videos/
+Extracted_Frames/
+Fake_Faces/
+Generated_Fakes/
+Final_Dataset/
+Final_Video_Dataset/
+xception_dataset/
+temp_videos/
+**/temp_videos/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+
+# Large binaries & training resume checkpoints
+ffmpeg.exe
+**/ffmpeg.exe
+FaceFusion_Checkpoint.pt
+**/FaceFusion_Checkpoint.pt
